@@ -153,6 +153,7 @@ class TetrisGame:
         
         if not self.check_collision(self.current_x, self.current_y + 1, self.current_shape):
             self.current_y += 1
+            self.score += 1  # Soft drop: 1 point per cell
             return True
         else:
             self.lock_piece()
@@ -266,7 +267,15 @@ class TetrisGame:
             num_lines = len(lines_to_clear)
             self.lines_cleared += num_lines
             
-            # Scoring system (classic Tetris)
+            # Scoring system (Nintendo/Tetris Guideline Standard)
+            # Based on https://tetris.wiki/Scoring
+            # Single: 40 × level
+            # Double: 100 × level
+            # Triple: 300 × level
+            # Tetris (4 lines): 1200 × level
+            # Additional scoring:
+            # - Soft drop: 1 point per cell (applied in move_down)
+            # - Hard drop: 2 points per cell (applied in hard_drop)
             line_scores = {1: 40, 2: 100, 3: 300, 4: 1200}
             self.score += line_scores.get(num_lines, 0) * self.level
             
@@ -303,7 +312,7 @@ class TetrisGame:
     def get_state(self):
         """Get the current game state"""
         return {
-            'board': self.get_board_with_current_piece(),
+            'board': self.board,  # Send board without current piece to avoid visual artifacts
             'score': self.score,
             'level': self.level,
             'lines': self.lines_cleared,

@@ -190,6 +190,10 @@ class TetrisGUIClient:
         self.gravity_timer = 0  # Tracks time since last automatic fall
         self.last_gravity_time = time.time()
         
+        # Soft drop tracking
+        self.soft_drop_active = False  # Track if down key is held
+        self.soft_drop_speed = 0.05  # Much faster fall speed when holding down (50ms)
+        
         # Key bindings
         self.key_bindings = {
             'left': pygame.K_LEFT,
@@ -452,6 +456,10 @@ class TetrisGUIClient:
             
             level = self.game_state.get('level', 1)
         
+        # If soft drop is active, use the faster soft drop speed
+        if self.soft_drop_active:
+            return self.soft_drop_speed
+        
         # Formula: starts at 1 second for level 1, decreases by 0.05 per level
         # Minimum speed of 0.1 seconds (level 18+)
         fall_delay = max(0.1, 1.0 - (level - 1) * 0.05)
@@ -542,6 +550,8 @@ class TetrisGUIClient:
                     elif event.key == self.key_bindings['right']:
                         self.move('right')
                     elif event.key == self.key_bindings['down']:
+                        # Activate soft drop when down key is pressed
+                        self.soft_drop_active = True
                         self.move('down')
                     elif event.key == self.key_bindings['rotate']:
                         self.move('rotate')
@@ -549,6 +559,12 @@ class TetrisGUIClient:
                         self.move('hard_drop')
                     elif event.key == self.key_bindings['hold']:
                         self.move('hold')
+            
+            # Detect when down key is released
+            if event.type == pygame.KEYUP and self.current_screen == 'game':
+                if event.key == self.key_bindings['down']:
+                    # Deactivate soft drop when down key is released
+                    self.soft_drop_active = False
     
     def draw_block(self, surface, x, y, color, size=BLOCK_SIZE):
         """Draw a single tetris block with border"""
@@ -636,6 +652,36 @@ class TetrisGUIClient:
                         # Draw just an outline
                         rect = pygame.Rect(x_pos, y_pos, BLOCK_SIZE, BLOCK_SIZE)
                         pygame.draw.rect(self.screen, ghost_color, rect, 2)  # 2px border only
+    
+    def draw_current_piece(self):
+        """Draw the current falling piece on the board"""
+        with self.lock:
+            if not self.game_state or self.game_state.get('game_over'):
+                return
+            
+            current_shape = self.game_state.get('current_shape')
+            current_piece = self.game_state.get('current_piece')
+            current_x = self.game_state.get('current_x')
+            current_y = self.game_state.get('current_y')
+            
+            if not current_shape or current_piece is None:
+                return
+            
+            # Get piece color
+            color = COLORS.get(current_piece, (150, 150, 150))
+            
+            # Draw current piece
+            for row_idx, row in enumerate(current_shape):
+                for col_idx, cell in enumerate(row):
+                    if cell:
+                        board_x = current_x + col_idx
+                        board_y = current_y + row_idx
+                        
+                        # Only draw if within board bounds
+                        if 0 <= board_x < BOARD_WIDTH and 0 <= board_y < BOARD_HEIGHT:
+                            x_pos = GAME_BOARD_X + board_x * BLOCK_SIZE
+                            y_pos = GAME_BOARD_Y + board_y * BLOCK_SIZE
+                            self.draw_block(self.screen, x_pos, y_pos, color)
     
     def draw_next_piece(self):
         """Draw next piece preview"""
@@ -840,7 +886,8 @@ class TetrisGUIClient:
         self.screen.blit(title, title_rect)
         
         self.draw_board()
-        self.draw_ghost_piece()  # Draw ghost piece AFTER board but BEFORE pieces
+        self.draw_ghost_piece()  # Draw ghost piece AFTER board but BEFORE current piece
+        self.draw_current_piece()  # Draw the current falling piece
         self.draw_next_piece()
         self.draw_hold_piece()
         self.draw_key_bindings_panel()  # Show key bindings on left
